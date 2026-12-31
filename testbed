@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+#
+# testbed - stand up a cluster from a stamp, install its tools with NVIDIA aicr, test it, take it away.
+#
+#   ./testbed list                     the stamps, and which of them are up
+#   ./testbed run STAMP [--keep]       up, install, test, down; the exit code is the verdict (for CI)
+#
+#   ./testbed up STAMP                 the cluster alone
+#   ./testbed install STAMP            aicr's bundle, then the stamp's own apps/; run it again after every change
+#   ./testbed test STAMP [TEST...]     all tests of the stamp, or the ones named
+#   ./testbed down STAMP               take everything away again
+#
+#   ./testbed new NAME [--from STAMP]  your own stamp, copied from another one (default: kueue)
+#   ./testbed lock STAMP               write down what aicr installs for it now (stamps/STAMP/aicr.lock); --check only compares
+#   ./testbed env STAMP                for eval: KUBECONFIG and PATH of this cluster, for kubectl and helm by hand
+#   ./testbed slurm STAMP CMD...       a command on the Slurm side, for example: ./testbed slurm slurm sinfo
+#   ./testbed logs STAMP               collect what a failed run leaves to look at (CI does it by itself)
+#
+# A stamp is a folder in stamps/: stamp.env (which cluster), aicr.yaml (which tools), apps/ (your tools), tests/.
+# TESTBED_ID=x gives a second, separate copy of the same stamp, so that two CI jobs can share one machine.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export ROOT
+for f in common tools kubernetes machines gpus slurm aicr checks; do
+  # shellcheck source=/dev/null
+  . "$ROOT/lib/$f.sh"
+done
+
+usage() { sed -n '3,/^set -euo/p' "$ROOT/testbed" | sed '$d; s/^# \{0,1\}//; s/^#$//'; }
+
+cmd_list() {
+  local d name
+  printf '%-14s %-12s %-12s %-6s %s\n' STAMP KUBERNETES SLURM STATE WHAT
+  for d in "$ROOT"/stamps/*/; do
+    name="$(basename "$d")"
+    ( load_stamp "$name"
+      printf '%-14s %-12s %-12s %-6s %s\n' "$name" "$KUBERNETES" "$SLURM" "$([ -e "$STATE/up" ] && echo up || echo -)" "$ABOUT" )
+  done
+}
+
+cmd_up() {
+  step "$CLUSTER: cluster"
+  mkdir -p "$STATE"
+  touch "$STATE/up" # before the first thing is made, so that a half-made cluster can be taken away
+  kubernetes_up
+  gpus_up
+  slurm_up
+}
+
+cmd_install() {
+  need_up
+  step "$CLUSTER: tools"
+  aicr_install
+  apps_install
+}
+
+cmd_down() {
+  step "$CLUSTER: take away"
+  local rc=0
+  slurm_down || rc=1
+  kubernetes_down || rc=1
+  if [ "$rc" = 0 ]; then rm -f "$STATE/up" "$STATE/kubeconfig"; else say "something is left, see above"; fi
+  return "$rc"
+}
+
+# Everything in a row. What was made is taken away whatever happens, unless --keep; the first failure decides.
+cmd_run() {
+  local keep="" rc=0 t0=$SECONDS
+  [ "${1:-}" != --keep ] || keep=1
+  [ ! -e "$STATE/up" ] || die "$CLUSTER is up already; ./testbed down $STAMP first, or work with up/install/test"
+  trap 'exit 130' INT; trap 'exit 143' TERM
+  # shellcheck disable=SC2064
+  trap "run_end '$keep'" EXIT
+  # As programs of their own: `set -e` does not hold inside a function whose result is looked at.
+  "$ROOT/testbed" up "$STAMP" && "$ROOT/testbed" install "$STAMP" && "$ROOT/testbed" test "$STAMP" || rc=$?
+  say "$CLUSTER: $([ "$rc" = 0 ] && echo PASS || echo "FAIL ($rc)") after $(((SECONDS - t0) / 60)) min $(((SECONDS - t0) % 60)) s"
+  return "$rc"
+}
+run_end() {
+  local rc=$?
+  trap - EXIT
+  [ "$rc" = 0 ] || cmd_logs || true
+  if [ -n "$1" ]; then say "$CLUSTER stays up (--keep); end it with: ./testbed down $STAMP"
+  elif [ -e "$STATE/up" ]; then cmd_down || rc=$((rc ? rc : 1)); fi
+  exit "$rc"
+}
+
+cmd_new() {
+  local name="${1:-}" from=kueue
+  [ "${2:-}" != --from ] || from="${3:-}"
+  [[ "$name" =~ ^[a-z][a-z0-9-]{0,19}$ ]] || die "a stamp's name is up to 20 lower-case letters, digits and dashes: '$name'"
+  [ -e "$ROOT/stamps/$from/stamp.env" ] || die "there is no stamp '$from'"
+  [ ! -e "$ROOT/stamps/$name" ] || die "stamps/$name exists"
+  cp -R "$ROOT/stamps/$from" "$ROOT/stamps/$name"
+  mkdir -p "$ROOT/stamps/$name/apps" "$ROOT/stamps/$name/tests"
+  say "stamps/$name is a copy of $from. Change stamp.env and aicr.yaml, put your own charts in apps/ and tests in tests/, then:"
+  say "  ./testbed lock $name && ./testbed run $name"
+}
+
+cmd_env() {
+  need_up
+  printf 'export KUBECONFIG=%q\nexport PATH=%q:"$PATH"\n' "$STATE/kubeconfig" "$TOOLS"
+}
+
+cmd_logs() {
+  local d="$STATE/logs"
+  mkdir -p "$d"
+  kubernetes_logs "$d" || true
+  slurm_logs "$d" || true
+  say "logs: $d"
+}
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  list) cmd_list ;;
+  new) cmd_new "$@" ;;
+  up|install|test|down|run|lock|env|slurm|logs)
+    [ $# -ge 1 ] || die "which stamp? ./testbed list shows them"
+    load_stamp "$1"; shift
+    [ "$cmd" = down ] || [ "$cmd" = logs ] || lock_state "$cmd"
+    tools_up
+    case "$cmd" in
+      test) need_up; checks_run "$@" ;;
+      lock) aicr_render; aicr_lock_write "$@" ;;
+      slurm) need_up; slurm_exec "$@" ;;
+      *) "cmd_$cmd" "$@" ;;
+    esac ;;
+  help|-h|--help) usage ;;
+  *) usage >&2; exit 64 ;;
+esac

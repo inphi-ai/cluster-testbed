@@ -1,0 +1,14 @@
+# What aicr installs for the stamp 'full'. Written by ./testbed lock; a run stops when it would install something else.
+aicr 1.5.0
+001-nodewright-operator v0.22.0 oci://ghcr.io/nvidia/nodewright/charts/nodewright
+002-prometheus-operator-crds 31.0.1 https://prometheus-community.github.io/helm-charts prometheus-operator-crds
+003-cert-manager v1.20.5 https://charts.jetstack.io cert-manager
+004-kube-prometheus-stack 88.6.5 https://prometheus-community.github.io/helm-charts kube-prometheus-stack
+005-k8s-ephemeral-storage-metrics 1.21.3 https://jmcgrath207.github.io/k8s-ephemeral-storage-metrics/chart k8s-ephemeral-storage-metrics
+006-nfd 0.20.1 https://kubernetes-sigs.github.io/node-feature-discovery/charts node-feature-discovery
+007-kai-scheduler v0.18.8 oci://ghcr.io/kai-scheduler/kai-scheduler/kai-scheduler
+008-nktp 0.2.0 https://helm.ngc.nvidia.com/nvidia nktp
+009-topograph 1.2.0 https://helm.ngc.nvidia.com/nvidia/topograph topograph
+010-kueue 0.19.14 oci://registry.k8s.io/kueue/charts/kueue
+011-kueue-post (made by aicr)
+bundle sha256:435c4d355a6ceea71da87fbcfa7226bec66ef490bed4b5b657135120363252bc

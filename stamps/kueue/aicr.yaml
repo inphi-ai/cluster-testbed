@@ -1,0 +1,26 @@
+# aicr's own configuration format: https://docs.nvidia.com/aicr (CLI reference, "Config file").
+kind: AICRConfig
+apiVersion: aicr.run/v1beta1
+metadata:
+  name: kueue
+spec:
+  recipe:
+    criteria: {service: kind, accelerator: h100, intent: training, platform: kueue}
+  bundle:
+    deployment:
+      set:
+        # These need a real driver, or a real GPU to look after.
+        - gpuoperator:enabled=false
+        - dradriver:enabled=false
+        - dranodelabeler:enabled=false
+        - networkoperator:enabled=false
+        - nvsentinel:enabled=false
+        - prometheusadapter:enabled=false
+        # These would work; left out to stay small. The stamp `full` has them.
+        - nodewright:enabled=false
+        - nktp:enabled=false
+        - nfd:enabled=false
+        - kaischeduler:enabled=false
+        - certmanager:enabled=false
+        - prometheus:enabled=false
+        - k8sephemeralstoragemetrics:enabled=false

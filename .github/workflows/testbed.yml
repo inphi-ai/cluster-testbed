@@ -1,0 +1,49 @@
+# One run of one stamp on a clean GitHub machine. It starts by hand only (Actions > testbed > Run workflow, or
+# `gh workflow run testbed.yml -f stamp=kueue`). docs/ci.md says how to run it on every pull request.
+name: testbed
+on:
+  workflow_dispatch:
+    inputs:
+      stamp:
+        description: the stamp to run (a folder in stamps/)
+        default: kueue
+        required: true
+      runner:
+        description: the machine (ubuntu-24.04, ubuntu-24.04-arm, or a label of your own runner)
+        default: ubuntu-24.04
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: testbed-${{ github.ref }}-${{ inputs.stamp }}-${{ inputs.runner }}
+  cancel-in-progress: true
+jobs:
+  run:
+    name: ${{ inputs.stamp }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    env:
+      STAMP: ${{ inputs.stamp }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Room for several kubelets on one kernel
+        run: sudo sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=524288
+      - run: ./testbed run "$STAMP"
+      - name: Results on the run's page
+        if: always()
+        run: |
+          { echo "| result | test | seconds |"; echo "| --- | --- | --- |"
+            sed 's/^\(\S*\) \(\S*\) \(\S*\)$/| \1 | \2 | \3 |/' ".state/tb-$STAMP/results/cases"; } >>"$GITHUB_STEP_SUMMARY" || true
+          free -m; df -h /
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: testbed-${{ inputs.stamp }}
+          path: |
+            .state/tb-*/results/
+            .state/tb-*/logs/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14

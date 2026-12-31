@@ -1,0 +1,7 @@
+# What aicr installs for the stamp 'kueue'. Written by ./testbed lock; a run stops when it would install something else.
+aicr 1.5.0
+001-prometheus-operator-crds 31.0.1 https://prometheus-community.github.io/helm-charts prometheus-operator-crds
+002-topograph 1.2.0 https://helm.ngc.nvidia.com/nvidia/topograph topograph
+003-kueue 0.19.14 oci://registry.k8s.io/kueue/charts/kueue
+004-kueue-post (made by aicr)
+bundle sha256:2ec22f33b361a9717d8a36fc4ed90618ed59dc1373ba1dd101b7b138db962904

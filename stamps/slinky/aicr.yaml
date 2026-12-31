@@ -1,0 +1,38 @@
+# aicr's own configuration format: https://docs.nvidia.com/aicr (CLI reference, "Config file").
+kind: AICRConfig
+apiVersion: aicr.run/v1beta1
+metadata:
+  name: slinky
+spec:
+  recipe:
+    criteria: {service: kind, accelerator: h100, intent: training, platform: slurm}
+    configuration:
+      slurm:
+        accounting:
+          mode: aicr-provided # with a MariaDB of its own; `disabled` leaves sacct empty
+  bundle:
+    deployment:
+      set:
+        # These need a real driver, or a real GPU to look after.
+        - gpuoperator:enabled=false
+        - dradriver:enabled=false
+        - dranodelabeler:enabled=false
+        - networkoperator:enabled=false
+        - nvsentinel:enabled=false
+        - prometheusadapter:enabled=false
+        # These would work; left out to stay small. The stamp `full` has them.
+        - nodewright:enabled=false
+        - nktp:enabled=false
+        - nfd:enabled=false
+        - kaischeduler:enabled=false
+        - prometheus:enabled=false
+        - k8sephemeralstoragemetrics:enabled=false
+        # One Slurm node on each worker.
+        - slinkyslurm:nodesets.slinky.replicas=4
+        - slinkyslurm:nodesets.slinky.oversubscribeNode=false
+        # A changed setting replaces the pods, and Slurm would leave their nodes `down` until somebody resumes them.
+        - slinkyslurm:controller.extraConfMap.ReturnToService=2
+    scheduling:
+      # aicr's default tolerates every taint, and a Slurm node would land on the control plane, which has no GPUs.
+      acceleratedNodeTolerations:
+        - nvidia.com/gpu=present:NoSchedule

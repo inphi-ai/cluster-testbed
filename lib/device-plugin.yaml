@@ -1,0 +1,34 @@
+# NVIDIA's device plugin, reading the stand-in driver that nvml-mock lays under /var/lib/nvml-mock (gpus.sh). A pod gets
+# the IDs of its GPUs (NVIDIA_VISIBLE_DEVICES) and no device files: the stand-in's carry the numbers of real ones, and on a
+# machine with a GPU --pass-device-specs would hand that one out.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: testbed-device-plugin
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels: {app: testbed-device-plugin}
+  template:
+    metadata:
+      labels: {app: testbed-device-plugin}
+    spec:
+      nodeSelector: {testbed/gpus: mock}
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: device-plugin
+          image: "@@IMAGE@@"
+          securityContext: {privileged: true}
+          args:
+            - --nvidia-driver-root=/var/lib/nvml-mock/driver
+            - --driver-root-ctr-path=/var/lib/nvml-mock/driver
+            - --device-discovery-strategy=nvml
+          volumeMounts:
+            - {name: mock, mountPath: /var/lib/nvml-mock, readOnly: true}
+            - {name: plugins, mountPath: /var/lib/kubelet/device-plugins}
+      volumes:
+        - name: mock
+          hostPath: {path: /var/lib/nvml-mock}
+        - name: plugins
+          hostPath: {path: /var/lib/kubelet/device-plugins}

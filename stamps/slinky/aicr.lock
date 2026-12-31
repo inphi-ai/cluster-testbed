@@ -1,0 +1,13 @@
+# What aicr installs for the stamp 'slinky'. Written by ./testbed lock; a run stops when it would install something else.
+aicr 1.5.0
+001-mariadb-operator-crds 26.10.2 oci://ghcr.io/mariadb-operator/charts/mariadb-operator-crds
+002-prometheus-operator-crds 31.0.1 https://prometheus-community.github.io/helm-charts prometheus-operator-crds
+003-cert-manager v1.20.5 https://charts.jetstack.io cert-manager
+004-mariadb-operator 26.10.2 oci://ghcr.io/mariadb-operator/charts/mariadb-operator
+005-slinky-slurm-operator-crds 1.2.5 oci://ghcr.io/slinkyproject/charts/slurm-operator-crds
+006-slinky-slurm-operator 1.2.5 oci://ghcr.io/slinkyproject/charts/slurm-operator
+007-slurm-accounting-mariadb 26.10.2 oci://ghcr.io/mariadb-operator/charts/mariadb-cluster
+008-slinky-slurm-pre (made by aicr)
+009-slinky-slurm 1.2.5 oci://ghcr.io/slinkyproject/charts/slurm
+010-slinky-topograph 1.2.0 https://helm.ngc.nvidia.com/nvidia/topograph topograph
+bundle sha256:9eb396fe49f0a4c9c7620b9c3bc8694c0e7c2a8fa0eeabfef06ba412591d4eef
