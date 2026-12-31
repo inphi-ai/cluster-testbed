@@ -1,13 +1,12 @@
 # What aicr installs for the stamp 'slinky'. Written by ./testbed lock; a run stops when it would install something else.
 aicr 1.5.0
-001-mariadb-operator-crds 26.10.2 oci://ghcr.io/mariadb-operator/charts/mariadb-operator-crds
-002-prometheus-operator-crds 31.0.1 https://prometheus-community.github.io/helm-charts prometheus-operator-crds
-003-cert-manager v1.20.5 https://charts.jetstack.io cert-manager
-004-mariadb-operator 26.10.2 oci://ghcr.io/mariadb-operator/charts/mariadb-operator
-005-slinky-slurm-operator-crds 1.2.5 oci://ghcr.io/slinkyproject/charts/slurm-operator-crds
-006-slinky-slurm-operator 1.2.5 oci://ghcr.io/slinkyproject/charts/slurm-operator
-007-slurm-accounting-mariadb 26.10.2 oci://ghcr.io/mariadb-operator/charts/mariadb-cluster
-008-slinky-slurm-pre (made by aicr)
-009-slinky-slurm 1.2.5 oci://ghcr.io/slinkyproject/charts/slurm
-010-slinky-topograph 1.2.0 https://helm.ngc.nvidia.com/nvidia/topograph topograph
-bundle sha256:9eb396fe49f0a4c9c7620b9c3bc8694c0e7c2a8fa0eeabfef06ba412591d4eef
+cert-manager v1.20.5 https://charts.jetstack.io sha256:1cd093ea8b06
+mariadb-operator 26.10.2 oci://ghcr.io/mariadb-operator/charts sha256:db364a229041
+mariadb-operator-crds 26.10.2 oci://ghcr.io/mariadb-operator/charts sha256:08c3540473c3
+prometheus-operator-crds 31.0.1 https://prometheus-community.github.io/helm-charts sha256:105a22a9f9ae
+slurm 1.2.5 oci://ghcr.io/slinkyproject/charts sha256:226de9492e01
+slurm-operator 1.2.5 oci://ghcr.io/slinkyproject/charts sha256:f396fffbec6a
+slurm-operator-crds 1.2.5 oci://ghcr.io/slinkyproject/charts sha256:3dc9cfb5c5f0
+topograph 1.2.0 https://helm.ngc.nvidia.com/nvidia/topograph sha256:d9c46baa276a
+mariadb-cluster 26.10.2 oci://ghcr.io/mariadb-operator/charts sha256:3fd180f68de1
+bundle sha256:80cce8cc3851640ebf76ed91c52c0750544b4bf756dc77b1232d7f169a27abaa

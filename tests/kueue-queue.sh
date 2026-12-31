@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kueue starts a job whole or not at all: with every GPU taken the next one waits, and runs when the first is gone.
 . "$(dirname "$0")/lib.sh"
-kubectl get crd clusterqueues.kueue.x-k8s.io >/dev/null 2>&1 || skip "no Kueue"
+need_crd clusterqueues.kueue.x-k8s.io Kueue
 n="$(gpu_nodes | wc -l)"; each="$(kubectl get node "$(gpu_nodes | head -1)" -o jsonpath='{.status.allocatable.nvidia\.com/gpu}')"
 k8s_test kueue-queue
 kubectl apply -n "$NS" -f - <<<'{"apiVersion": "kueue.x-k8s.io/v1beta2", "kind": "LocalQueue", "metadata": {"name": "queue"}, "spec": {"clusterQueue": "cluster-queue"}}'

@@ -20,8 +20,9 @@ gpus_up() {
 }
 
 gpus_there() {
-  local n got rc=0
-  for n in $(workers); do
+  local nodes n got rc=0
+  nodes="$(workers)" || return 1
+  for n in $nodes; do
     got="$(kubectl get node "$n" -o jsonpath='{.status.allocatable.nvidia\.com/gpu}')"
     [ "$got" = "$GPUS_PER_WORKER" ] || { echo "$n offers '${got:-no}' GPUs"; rc=1; }
   done
@@ -29,8 +30,9 @@ gpus_there() {
 }
 
 gpus_mock() {
-  local n
-  for n in $(workers); do quietly kubectl label node "$n" --overwrite testbed/gpus=mock; done
+  local nodes n
+  nodes="$(workers)"
+  for n in $nodes; do quietly kubectl label node "$n" --overwrite testbed/gpus=mock; done
   say "simulated GPUs: NVIDIA's stand-in driver and device plugin"
   # Off: what would reach past the node into this machine's kernel (modules), and what only GPU programs need.
   quietly helm upgrade --install nvml-mock "$NVML_MOCK_CHART" -n nvml-mock --create-namespace \
@@ -43,8 +45,9 @@ gpus_mock() {
 }
 
 gpus_count() {
-  local n
-  for n in $(workers); do
+  local nodes n
+  nodes="$(workers)"
+  for n in $nodes; do
     quietly kubectl patch node "$n" --subresource=status --type=merge \
       -p "{\"status\":{\"capacity\":{\"nvidia.com/gpu\":\"$GPUS_PER_WORKER\"}}}"
   done

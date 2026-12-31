@@ -42,7 +42,7 @@ tool() {
 
 tools_up() {
   local a t; a="$(arch)"
-  for t in curl tar sha256sum flock timeout; do command -v "$t" >/dev/null || die "$t is needed"; done
+  for t in curl tar sha256sum flock timeout setsid pkill; do command -v "$t" >/dev/null || die "$t is needed"; done
   mkdir -p "$ROOT/.tools"
   exec 8>"$ROOT/.tools/busy"; flock 8 # two runs side by side share the tools
   tool jq "$JQ_VERSION" "https://github.com/jqlang/jq/releases/download/jq-$JQ_VERSION/jq-linux-$a"

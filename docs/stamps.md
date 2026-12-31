@@ -16,7 +16,7 @@ stamps/NAME/
 | Setting | Default | |
 | --- | --- | --- |
 | `ABOUT` | | one line for `./testbed list` |
-| `KUBERNETES` | `kind` | `kind`: in containers here. `machines`: k3s over ssh. `existing`: a cluster you have. `none` |
+| `KUBERNETES` | `kind` | `kind`: in containers here. `machines`: k3s over ssh. `none` |
 | `WORKERS` | `4` | for `kind` |
 | `GPUS` | `mock` | `mock`: NVIDIA's stand-in driver and real device plugin, for `kind` only. `count`: the nodes only say they have GPUs. `real`. `none` |
 | `GPUS_PER_WORKER` | `8` | |
@@ -25,11 +25,12 @@ stamps/NAME/
 | `SLURM` | `none` | `containers`: a plain Slurm here, next to or instead of Kubernetes |
 | `SL_NODES`, `SL_GPUS`, `SL_CPUS` | `4`, `8`, `16` | its size; GPUs and CPUs of each node |
 | `HOSTS`, `SSH_USER`, `SSH_OPTS` | | for `machines`; the first host is the control plane |
-| `LEASE=slurm`, `LEASE_NODES`, `LEASE_ARGS`, `LEASE_TIME` | | for `machines`: let an ordinary Slurm job hold the nodes. When it ends, each node cleans itself |
+| `LEASE=slurm`, `LEASE_NODES`, `LEASE_ARGS`, `LEASE_TIME` | | for `machines`: let an ordinary Slurm job hold the nodes. When it is cancelled or its time is up, each node cleans itself |
+| `LEASE_WAIT` | `600` | seconds to wait for these nodes |
+| `MACHINE_DIR` | `/opt/testbed` | where k3s itself goes |
 | `MACHINE_DATA`, `MACHINE_MIN_GB` | `/var/lib/testbed`, `40` | where k3s keeps images and volumes, and the room it must find |
-| `KUBECONFIG_FROM` | | for `existing`: the kubeconfig to use |
 | `TESTS` | | names from `tests/`; the stamp's own tests run as well |
-| `TEST_TIMEOUT` | `300` | seconds for one test |
+| `TEST_TIMEOUT` | `600` | seconds for one test |
 
 ## aicr.yaml
 
@@ -38,7 +39,10 @@ This is aicr's format, so its documentation applies. Two parts matter most:
 - `spec.recipe.criteria` picks the recipe. `platform` is what changes most here: `kueue`, `slurm`, `kubeflow`, or leave it out.
 - `spec.bundle.deployment.set` switches tools off and changes their Helm values: `kueue:some.value=1`, `kaischeduler:enabled=false`.
 
-After a change, `./testbed lock NAME` shows what is different and writes the lock file.
+After a change, `./testbed lock NAME` shows what is different and writes the lock file. It holds the version and the checksum of every chart. The images inside the
+charts are named by the charts, mostly by version and not by checksum.
+
+A change in `stamp.env` that concerns the cluster itself (workers, GPUs, machines) takes effect after `down` and `up`.
 
 ## Your own tools: apps/
 
@@ -52,13 +56,14 @@ One folder for each, installed in the order of their names. `apps/10-myscheduler
   NAMESPACE=myscheduler
   ```
 - **manifests:** `*.yaml`, applied with kubectl.
-- **a script:** `install.sh`, with `kubectl` and `helm` pointing at the cluster. It must work a second time, too.
+- **a script:** `install.sh` (executable), with `kubectl` and `helm` pointing at the cluster. It must work a second time, too.
 
 An image that you built yourself is not in a registry: with `kind`, load it in an `install.sh` with `kind load docker-image IMAGE --name "$CLUSTER"`.
 
 ## Your own tests: tests/
 
-An executable file; its name is the test's name. Exit code 0 is a pass, 77 is "does not apply here", everything else is a failure. The last line it prints is shown
+An executable file; its name is the test's name. Exit code 0 is a pass, 77 is "does not apply to a cluster of this shape", everything else is a failure. A run in
+which nothing passed is a failure too. The last line it prints is shown
 in the table. The helpers in `tests/lib.sh` make jobs and wait for them:
 
 ```bash
@@ -75,6 +80,8 @@ stays_true 15 none_placed || fail "$(placed toobig) pods of a job that does not 
 echo "2 nodes run together; of a job for 5 nodes nothing was placed"
 ```
 
+With Kubernetes' own scheduler (`default-scheduler`) this test is red: it places the pods that fit, and they wait for the others with their GPUs taken.
+
 ## Partitions of the plain Slurm: slurm.conf
 
 Lines that take the place of the two standard partitions (`batch`, and `urgent`, which preempts it). `@@NODES@@` is the list of all nodes.
@@ -84,7 +91,7 @@ PartitionName=small Nodes=@@NODES@@ Default=YES MaxNodes=2 PriorityTier=1 State=
 PartitionName=large Nodes=@@NODES@@ MinNodes=3 PriorityTier=10 State=UP
 ```
 
-## A cluster that you have: KUBERNETES=existing
+## A cluster that you have
 
-`install` puts the tools into it and `down` uninstalls them again; the cluster stays, and so do namespaces, volumes and custom resource definitions. Look at
-what is installed there first: a tool that is already there would be changed.
+There is no setting for this on purpose: `down` would have to guess which of the tools in it are yours. aicr alone does it: `./testbed lock NAME`
+leaves the bundle in `.state/tb-NAME/bundle/`, and its `deploy.sh` installs into the cluster that `KUBECONFIG` names. Look first at what is installed there.

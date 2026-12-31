@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# checks.sh - run a stamp's tests: programs of their own, exit code 0 = pass, 77 = does not apply here, else = fail.
+# checks.sh - run a stamp's tests: programs of their own, exit code 0 = pass, 77 = does not apply to a cluster of this
+# shape, else = fail. A run in which no test applies has shown nothing, and fails.
 # Results: a table, .state/CLUSTER/results/*.log, and junit.xml for CI.
 
 check_file() { # the stamp's own tests come first, so that a stamp can replace a common one
@@ -9,13 +10,15 @@ check_file() { # the stamp's own tests come first, so that a stamp can replace a
 }
 
 checks_run() {
-  local names=("$@") own t f rc t0 dt bad=0 log verdict out="$STATE/results"
+  local names=("$@") own t f rc t0 dt bad=0 good=0 log verdict out="$STATE/results"
   if [ ${#names[@]} = 0 ]; then
     # shellcheck disable=SC2206
     names=($TESTS)
     for own in "$STAMP_DIR"/tests/*.sh; do
+      [ -e "$own" ] || continue
       t="$(basename "$own" .sh)"
-      [ ! -x "$own" ] || [[ " ${names[*]} " == *" $t "* ]] || names+=("$t")
+      [ -x "$own" ] || die "$own is not executable, so it would not run"
+      [[ " ${names[*]} " == *" $t "* ]] || names+=("$t")
     done
   fi
   [ ${#names[@]} -gt 0 ] || die "$STAMP has no tests"
@@ -26,7 +29,7 @@ checks_run() {
     f="$(check_file "$t")"; log="$out/$t.log"; t0=$SECONDS; rc=0
     timeout --kill-after=20 "$TEST_TIMEOUT" "$f" >"$log" 2>&1 </dev/null 9>&- || rc=$? # 9: the lock is not for what a test may leave running
     dt=$((SECONDS - t0))
-    case "$rc" in 0) verdict=PASS ;; 77) verdict=SKIP ;; 124|137) verdict=FAIL; echo "stopped after $TEST_TIMEOUT s (TEST_TIMEOUT)" >>"$log" ;; *) verdict=FAIL ;; esac
+    case "$rc" in 0) verdict=PASS; good=$((good + 1)) ;; 77) verdict=SKIP ;; 124|137) verdict=FAIL; echo "stopped after $TEST_TIMEOUT s (TEST_TIMEOUT)" >>"$log" ;; *) verdict=FAIL ;; esac
     [ "$verdict" != FAIL ] || bad=$((bad + 1))
     printf '%-5s %-22s %4ss  %s\n' "$verdict" "$t" "$dt" "$(grep -v '^[[:space:]]*$' "$log" | tail -1 | cut -c1-110)" >&2
     [ "$verdict" != FAIL ] || { tail -25 "$log" | sed 's/^/      | /' >&2; }
@@ -34,7 +37,17 @@ checks_run() {
   done
   junit >"$out/junit.xml"
   say "results: $out"
-  [ "$bad" = 0 ]
+  [ "$good" -gt 0 ] || say "no test passed"
+  [ "$bad" = 0 ] && [ "$good" -gt 0 ]
+}
+
+# results_failed STAGE SECONDS: what CI is shown when it did not come to the tests.
+results_failed() {
+  local out="$STATE/results"
+  mkdir -p "$out"
+  { tail -60 "$STATE/log"; tail -60 "$STATE/deploy.log"; echo "$1 failed"; } >"$out/$1.log" 2>/dev/null || true
+  echo "FAIL $1 $2" >"$out/cases"
+  junit >"$out/junit.xml"
 }
 
 junit() {

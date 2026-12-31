@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # A drained node gets no jobs, the others do; and it is used again after it is resumed.
 . "$(dirname "$0")/lib.sh"
-[ "$SLURM" = containers ] || skip "no Slurm in containers"
 slurm_test
 trap 'as_admin scontrol update nodename=n1 state=resume >/dev/null 2>&1 || true; in_slurm scancel --user=user || true' EXIT
 as_admin scontrol update nodename=n1 state=drain reason=test

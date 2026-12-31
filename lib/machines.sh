@@ -25,7 +25,13 @@ side_by_side() {
 }
 
 machines_up() {
+  local HOSTS="$HOSTS"
   if [ "$LEASE" = slurm ]; then lease_up; HOSTS="$(cat "$STATE/hosts")"; fi
+  if [ -s "$STATE/machines" ]; then
+    say "k3s was put on these machines before; ./testbed down $STAMP first, if it is not whole"
+    retry 5 2 m_all_joined || die "not all machines are in the cluster"
+    return 0
+  fi
   [ -n "$HOSTS" ] || die "$STAMP: name the machines in stamps/$STAMP/local.env (HOSTS=\"a b c\"), or LEASE=slurm"
   # shellcheck disable=SC2206
   local all=($HOSTS) first a url
@@ -47,9 +53,13 @@ machines_up() {
   (umask 077
    m_ssh "$first" 'sudo -n cat /etc/rancher/k3s/k3s.yaml' | sed "s|https://127.0.0.1:6443|https://$ip:6443|" >"$KUBECONFIG"
    m_ssh "$first" "sudo -n cat $MACHINE_DATA/k3s/server/node-token" >"$STATE/token")
-  [ ${#all[@]} = 1 ] || side_by_side m_join "${all[@]:1}" || die "not all machines joined; ./testbed down $STAMP takes back what there is"
+  local rc=0
+  [ ${#all[@]} = 1 ] || side_by_side m_join "${all[@]:1}" || rc=1
   rm -f "$STATE/token"
+  [ "$rc" = 0 ] || die "not all machines joined; ./testbed down $STAMP takes back what there is"
   retry 60 2 m_all_joined || die "not all machines are in the cluster"
+  # The job may have ended meanwhile, and its nodes had nothing to clean up yet when they were asked to.
+  [ "$LEASE" != slurm ] || [ "$(lease_state)" = RUNNING ] || die "the Slurm job that held these nodes is over: ./testbed down $STAMP, now, they are somebody else's"
 }
 
 m_all_joined() { [ "$(kubectl get nodes --no-headers | grep -c .)" = "$(wc -l <"$STATE/machines")" ]; }
@@ -78,50 +88,76 @@ m_join() {
     URL="https://$(cat "$STATE/ip.$first"):6443" TOKEN="$(cat "$STATE/token")"
 }
 
-m_remove() { on_machine "$1" remove.sh CLUSTER="$CLUSTER" DIR="$MACHINE_DIR" DATA="$MACHINE_DATA"; }
+m_remove() {
+  local out rc=0
+  out="$(on_machine "$1" remove.sh CLUSTER="$CLUSTER" DIR="$MACHINE_DIR" DATA="$MACHINE_DATA")" || rc=$?
+  printf '%s\n' "$out"
+  [ "$rc" = 0 ] && [[ "${out##*$'\n'}" =~ ^(clean|nothing\ of) ]] # it came to its end, and says so
+}
 
 machines_down() {
   local rc=0
   if [ -r "$STATE/machines" ]; then
     # shellcheck disable=SC2046
     if side_by_side m_remove $(tac "$STATE/machines"); then rm -f "$STATE/machines" "$STATE"/arch.* "$STATE"/ip.* "$STATE/token"
-    else say "not every machine is clean; the lease (if any) is kept so that you can look"; return 1; fi
-  fi
+    else say "not every machine is clean; a Slurm job that holds them is kept, so that you can look"; return 1; fi
+  else say "this folder knows of no machine with $CLUSTER on it. (If another folder made it: run down there.)"; fi
   [ "$LEASE" != slurm ] || lease_down || rc=1
   return "$rc"
 }
 
 # --- machines from a Slurm cluster ---------------------------------------------------------------------------------
-# An ordinary job holds the nodes, so that Slurm gives them to nobody else and the use is in its books. When the job
-# ends for any reason (scancel, time limit), each node removes this cluster from itself.
+# An ordinary job holds the nodes, so that Slurm gives them to nobody else and the use is in its books. When the job is
+# cancelled or reaches its time limit, each node removes this cluster from itself. A node that crashes or reboots cannot;
+# k3s does not start again there, and its files stay until `down`.
 lease_up() {
   command -v sbatch >/dev/null || die "LEASE=slurm needs sbatch: run this on a login node of the Slurm cluster"
   [ -n "$LEASE_NODES" ] || die "$STAMP: LEASE_NODES says how many nodes to ask for"
   local job state i
-  if [ -s "$STATE/lease" ]; then job="$(cat "$STATE/lease")"; say "job $job holds the nodes already"
+  if [ -s "$STATE/lease" ]; then say "job $(cat "$STATE/lease") was started before; using it"
   else
     # shellcheck disable=SC2086
     job="$(sbatch --parsable --job-name="$CLUSTER" --nodes="$LEASE_NODES" --ntasks-per-node=1 --exclusive --no-requeue \
       --time="$LEASE_TIME" --signal=TERM@120 --chdir=/tmp --output=/tmp/%x-%j.log $LEASE_ARGS \
       --export="PATH=$PATH,TB_CLUSTER=$CLUSTER,TB_DIR=$MACHINE_DIR,TB_DATA=$MACHINE_DATA" "$ROOT/machines/lease.sbatch")" || die "sbatch refused the job"
-    job="${job%%;*}"; echo "$job" >"$STATE/lease"
+    echo "${job%%;*}" >"$STATE/lease"
   fi
+  job="$(cat "$STATE/lease")"
   say "job $job: waiting for $LEASE_NODES nodes"
-  for ((i = 0; i < ${LEASE_WAIT:-600}; i += 2)); do
-    state="$(squeue -h -j "$job" -o %T 2>/dev/null || true)"
-    case "$state" in RUNNING) break ;; PENDING|CONFIGURING) sleep 2 ;; *) { rm -f "$STATE/lease"; die "job $job is '${state:-gone}'; its words are in /tmp/$CLUSTER-$job.log on its first node"; } ;; esac
+  for ((i = 0; i < LEASE_WAIT; i += 2)); do
+    state="$(lease_state)"
+    case "$state" in
+      RUNNING) break ;;
+      gone) rm -f "$STATE/lease"; die "job $job is over already; its words are in /tmp/$CLUSTER-$job.log on its first node" ;;
+      *) sleep 2 ;; # waiting, or Slurm did not answer
+    esac
   done
-  [ "$state" = RUNNING ] || die "job $job still waits after ${LEASE_WAIT:-600} s: $(squeue -h -j "$job" -o %r). It stays in the queue; ./testbed down $STAMP cancels it"
+  [ "$state" = RUNNING ] || die "job $job is '$state' after $LEASE_WAIT s (LEASE_WAIT): $(squeue -h -j "$job" -o %r 2>&1). ./testbed down $STAMP cancels it"
   scontrol show hostnames "$(squeue -h -j "$job" -o %N)" | tr '\n' ' ' >"$STATE/hosts"
 }
 
+# The job's state; `gone` only if Slurm says that there is no such job, `unknown` if it does not answer.
+lease_state() {
+  local out
+  if out="$(squeue -h -j "$(cat "$STATE/lease")" -o %T 2>&1)"; then echo "${out:-gone}"
+  elif [[ "$out" == *"Invalid job id"* ]]; then echo gone
+  else echo unknown; fi
+}
+
 lease_down() {
-  [ -s "$STATE/lease" ] || return 0
-  local job i; job="$(cat "$STATE/lease")"
+  local job i
+  if [ ! -s "$STATE/lease" ]; then
+    # The folder may have lost its notes; the job carries the cluster's name.
+    job="$(squeue -h --user "$(id -un)" --name "$CLUSTER" -o %A | head -1)" || { say "Slurm does not answer; look for a job called $CLUSTER: squeue --me"; return 1; }
+    [ -n "$job" ] || return 0
+    echo "$job" >"$STATE/lease"
+  fi
+  job="$(cat "$STATE/lease")"
   scancel "$job" 2>/dev/null || true
-  for ((i = 0; i < 60; i++)); do
-    [ -n "$(squeue -h -j "$job" -o %T 2>/dev/null)" ] || { rm -f "$STATE/lease" "$STATE/hosts"; say "job $job is over; its nodes are back in Slurm"; return 0; }
+  for ((i = 0; i < 90; i++)); do
+    if [ "$(lease_state)" = gone ]; then rm -f "$STATE/lease" "$STATE/hosts"; say "job $job is over; its nodes are back in Slurm"; return 0; fi
+    [ $((i % 15)) != 14 ] || scancel "$job" 2>/dev/null || true
     sleep 1
   done
-  say "job $job does not end"; return 1
+  say "job $job is still '$(lease_state)': scancel $job"; return 1
 }

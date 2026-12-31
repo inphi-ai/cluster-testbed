@@ -8,7 +8,8 @@ jobs are scheduled as they should be, and take it all away. One command, the sam
 ./testbed run kueue     # cluster, tools, tests, clean up; the exit code is the verdict
 ```
 
-You need Linux (x86-64 or arm64) and Docker. Everything else is downloaded in pinned versions into this folder, not into your system.
+You need Linux (x86-64 or arm64), Docker, and the usual `curl`, `tar`, `flock` and `pkill`. Everything else is downloaded in pinned versions into this folder, not
+into your system.
 
 ## The stamps
 
@@ -53,8 +54,9 @@ cp stamps/machines/local.env.example stamps/machines/local.env    # name the mac
 ./testbed run machines
 ```
 
-The machines need ssh with a key and sudo without a password. A machine that already has a Kubernetes is refused. On the way out everything
-is removed again, and a machine on which something stays is reported.
+The machines need systemd, ssh with a key, and sudo without a password. A machine that already has a Kubernetes, or a container network of another kind, is refused.
+On the way out everything is removed again, the kernel settings that k3s changed go back, and a machine on which something stays is reported. Kernel modules that were
+loaded stay loaded until the next reboot.
 
 ## What a green run does not tell you
 

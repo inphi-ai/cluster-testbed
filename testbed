@@ -40,7 +40,7 @@ cmd_list() {
 
 cmd_up() {
   step "$CLUSTER: cluster"
-  mkdir -p "$STATE"
+  settings >"$STATE/settings"
   touch "$STATE/up" # before the first thing is made, so that a half-made cluster can be taken away
   kubernetes_up
   gpus_up
@@ -59,27 +59,51 @@ cmd_down() {
   local rc=0
   slurm_down || rc=1
   kubernetes_down || rc=1
-  if [ "$rc" = 0 ]; then rm -f "$STATE/up" "$STATE/kubeconfig"; else say "something is left, see above"; fi
+  if [ "$rc" = 0 ]; then rm -f "$STATE/up" "$STATE/settings" "$STATE/kubeconfig"; else say "something is left, see above"; fi
   return "$rc"
 }
 
-# Everything in a row. What was made is taken away whatever happens, unless --keep; the first failure decides.
+# Everything in a row, from nothing. What was made is taken away whatever happens, unless --keep; the first failure decides.
 cmd_run() {
-  local keep="" rc=0 t0=$SECONDS
+  local keep="" rc=0 t0=$SECONDS stage
   [ "${1:-}" != --keep ] || keep=1
   [ ! -e "$STATE/up" ] || die "$CLUSTER is up already; ./testbed down $STAMP first, or work with up/install/test"
-  trap 'exit 130' INT; trap 'exit 143' TERM
+  rm -rf "$STATE/results" "$STATE/logs" "$STATE/log" # nobody shall take an old result for a new one
+  child="" stopped=""
   # shellcheck disable=SC2064
   trap "run_end '$keep'" EXIT
-  # As programs of their own: `set -e` does not hold inside a function whose result is looked at.
-  "$ROOT/testbed" up "$STAMP" && "$ROOT/testbed" install "$STAMP" && "$ROOT/testbed" test "$STAMP" || rc=$?
+  trap 'run_stop 130' INT; trap 'run_stop 143' TERM HUP
+  for stage in up install test; do run_stage "$stage" || { rc=$?; break; }; done
   say "$CLUSTER: $([ "$rc" = 0 ] && echo PASS || echo "FAIL ($rc)") after $(((SECONDS - t0) / 60)) min $(((SECONDS - t0) % 60)) s"
   return "$rc"
 }
+# A stage is a program of its own (`set -e` does not hold inside a function whose result is looked at), in a session of
+# its own, so that a stop reaches everything it has started; and it is waited for, because bash runs no trap before that.
+run_stage() {
+  local rc=0 t=$SECONDS
+  setsid "$ROOT/testbed" "$1" "$STAMP" & child=$!
+  wait "$child" || rc=$?
+  child=""
+  [ "$rc" = 0 ] || [ -e "$STATE/results/junit.xml" ] || results_failed "$1" $((SECONDS - t))
+  return "$rc"
+}
+run_stop() {
+  local i
+  trap '' INT TERM HUP
+  stopped=1
+  say "stopped"
+  if [ -n "$child" ]; then
+    pkill -TERM -s "$child" || true
+    for i in $(seq 30); do pgrep -s "$child" >/dev/null || break; sleep 0.1; done
+    pkill -KILL -s "$child" || true
+  fi
+  exit "$1"
+}
 run_end() {
   local rc=$?
-  trap - EXIT
-  [ "$rc" = 0 ] || cmd_logs || true
+  trap - EXIT; trap '' INT TERM HUP
+  # A CI that cancels a job waits a few seconds only: then taking the cluster away comes before the logs.
+  [ "$rc" = 0 ] || [ -n "$stopped" ] || cmd_logs || true
   if [ -n "$1" ]; then say "$CLUSTER stays up (--keep); end it with: ./testbed down $STAMP"
   elif [ -e "$STATE/up" ]; then cmd_down || rc=$((rc ? rc : 1)); fi
   exit "$rc"
@@ -117,7 +141,7 @@ case "$cmd" in
   up|install|test|down|run|lock|env|slurm|logs)
     [ $# -ge 1 ] || die "which stamp? ./testbed list shows them"
     load_stamp "$1"; shift
-    [ "$cmd" = down ] || [ "$cmd" = logs ] || lock_state "$cmd"
+    lock_state "$cmd"
     tools_up
     case "$cmd" in
       test) need_up; checks_run "$@" ;;

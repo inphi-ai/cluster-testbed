@@ -5,7 +5,7 @@
 slurm_up() {
   [ "$SLURM" = containers ] || return 0
   local d="$STATE/slurm" c i nodes
-  mkdir -p "$d/work"
+  mkdir -p "$d"
   [ -s "$d/munge.key" ] || (umask 077; head -c 1024 /dev/urandom >"$d/munge.key")
   slurm_conf >"$d/slurm.conf"; slurm_topology >"$d/topology.conf"
   echo "NodeName=n[1-$SL_NODES] Name=gpu File=/run/gpus/gpu[0-$((SL_GPUS - 1))]" >"$d/gres.conf"
@@ -20,11 +20,12 @@ slurm_up() {
       { tail -20 "$d/build.log" >&2; die "the Slurm image was not built"; }
   }
   docker network inspect "$CLUSTER-slurm" >/dev/null 2>&1 || docker network create "$CLUSTER-slurm" >/dev/null
+  docker volume create "$CLUSTER-slurm-home" >/dev/null # one home for all nodes, as jobs expect
   nodes="$(seq -f 'n%g' 1 "$SL_NODES")"
   for c in $nodes ctl; do # the controller last: it looks the nodes' names up as it starts
     docker rm -f "$CLUSTER-slurm-$c" >/dev/null 2>&1 || true
     docker run -d --name "$CLUSTER-slurm-$c" --hostname "$c" --network "$CLUSTER-slurm" --network-alias "$c" --init \
-      --label "testbed=$CLUSTER" -v "$d:/testbed" "$image" "$([ "$c" = ctl ] && echo ctl || echo node)" "$SL_GPUS" >/dev/null
+      --label "testbed=$CLUSTER" -v "$d:/testbed:ro" -v "$CLUSTER-slurm-home:/home/user" "$image" "$([ "$c" = ctl ] && echo ctl || echo node)" "$SL_GPUS" >/dev/null
   done
   slurm_idle() { [ "$(slurm_exec sinfo -h -N -o '%N %T' | sort -u | grep -c ' idle$')" = "$SL_NODES" ]; }
   for i in $(seq 1 60); do
@@ -80,14 +81,17 @@ slurm_topology() { # DOMAIN_SIZE nodes on each leaf switch
 # As an ordinary user on the controller; TESTBED_SLURM_USER=root for scontrol update and the like.
 slurm_exec() {
   [ "$SLURM" = containers ] || die "$STAMP has no Slurm in containers; for Slurm on Kubernetes use kubectl exec into the login pod"
-  docker exec -i -u "${TESTBED_SLURM_USER:-user}" -w /testbed/work "$CLUSTER-slurm-ctl" "$@"
+  docker exec -i -u "${TESTBED_SLURM_USER:-user}" -w /home/user -e HOME=/home/user "$CLUSTER-slurm-ctl" "$@"
 }
 
 slurm_down() {
   [ "$SLURM" = containers ] || return 0
-  local c
-  for c in $(docker ps -aq --filter "label=testbed=$CLUSTER"); do docker rm -f -v "$c" >/dev/null; done
-  ! docker network inspect "$CLUSTER-slurm" >/dev/null 2>&1 || docker network rm "$CLUSTER-slurm" >/dev/null
+  local all c rc=0
+  all="$(docker ps -aq --filter "label=testbed=$CLUSTER")" || { say "Docker does not answer"; return 1; }
+  for c in $all; do docker rm -f -v "$c" >/dev/null || rc=1; done
+  ! docker network inspect "$CLUSTER-slurm" >/dev/null 2>&1 || docker network rm "$CLUSTER-slurm" >/dev/null || rc=1
+  ! docker volume inspect "$CLUSTER-slurm-home" >/dev/null 2>&1 || docker volume rm "$CLUSTER-slurm-home" >/dev/null || rc=1
+  return "$rc"
 }
 
 slurm_logs() {

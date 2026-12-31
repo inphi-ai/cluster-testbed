@@ -1,6 +1,7 @@
 # In CI
 
-A CI job is one line, `./testbed run STAMP`. It ends with 0 if everything passed, and takes the cluster away in either case.
+A CI job is one line, `./testbed run STAMP`. It ends with 0 if everything passed, and takes the cluster away in either case. If the job is cancelled it does
+that too, but a CI that kills it within seconds can be faster: on a machine that stays, run `./testbed down STAMP` in a step that always runs.
 
 | Afterwards | Where |
 | --- | --- |
@@ -8,7 +9,16 @@ A CI job is one line, `./testbed run STAMP`. It ends with 0 if everything passed
 | each test's output | `.state/tb-STAMP/results/*.log` |
 | after a failure: nodes, pods, events, logs of pods that are not well | `.state/tb-STAMP/logs/` |
 
-The machine needs Docker with privileged containers. Two jobs on one machine need different names: `TESTBED_ID=$CI_JOB_ID ./testbed run kueue`.
+With `machines`, the logs hold node names, addresses and the output of your pods: think about who can read the CI's artifacts.
+
+| Stamp | Time | Memory | Images on disk |
+| --- | --- | --- | --- |
+| `slurm` | 1 min | under 100 MB | 0.5 GB |
+| `kueue` | 4 min | 2.5 GB | 6 GB |
+| `slinky` | 5 min | 4 GB | 12 GB |
+| `full` | 8 min | 6.5 GB | 13 GB |
+
+Measured on one arm64 machine with 20 cores and a fast connection; a small CI machine takes longer. The machine needs Docker with privileged containers. Two jobs on one machine need different names: `TESTBED_ID=$CI_JOB_ID ./testbed run kueue`.
 
 ## GitHub Actions
 
@@ -26,16 +36,17 @@ on:
     paths: ['stamps/**', 'lib/**', 'tests/**', 'versions.env', 'testbed']
 ```
 
-and put the stamp's name where `inputs.stamp` stands, or a matrix (`strategy: matrix: stamp: [kueue, slinky, slurm]`).
+It then runs `kueue` on `ubuntu-24.04`; both names are in the file, behind `inputs.stamp ||` and `inputs.runner ||`. For several stamps at once use a matrix
+(`strategy: matrix: stamp: [kueue, slinky, slurm]`) and `matrix.stamp` in those places.
 
 ## Without the internet's moods
 
 - Tools are kept in `.tools/`; cache this folder with `versions.env` as the key.
-- A chart or image repository that is down stops a run. `aicr bundle --vendor-charts` puts the charts into the bundle, and aicr's documentation has a guide for a
-  mirror of the images.
+- A chart or image repository that is down stops a run. aicr's documentation has a guide for a mirror of the images (air-gap mirror).
 - Docker Hub limits anonymous downloads. Log in, or use a mirror, if several jobs share one address.
 
 ## Real machines from CI
 
-Use a runner that can reach them (or a login node of your Slurm), and write `stamps/machines/local.env` from the CI's secrets in a step before. If the job is
-killed, the machines keep the cluster: run `./testbed down machines` in a step that always runs. With `LEASE=slurm` the end of the Slurm job is the safety net.
+Use a runner that can reach them (or a login node of your Slurm), and write `stamps/machines/local.env` from the CI's secrets in a step before. Keep the folder
+`.state/` until `./testbed down machines` has run: it knows which machines were used. With `LEASE=slurm` the end of the Slurm job is the safety net: each node then
+removes the cluster from itself, unless it crashed.

@@ -19,18 +19,23 @@ concurrency:
   cancel-in-progress: true
 jobs:
   run:
-    name: ${{ inputs.stamp }}
-    runs-on: ${{ inputs.runner }}
+    name: ${{ inputs.stamp || 'kueue' }}
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 45
     env:
-      STAMP: ${{ inputs.stamp }}
+      STAMP: ${{ inputs.stamp || 'kueue' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Room for several kubelets on one kernel
         run: sudo sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=524288
+      - name: What a killed run may have left on a machine that stays (your own runner)
+        run: ./testbed down "$STAMP"
       - run: ./testbed run "$STAMP"
+      - name: Take it away also if this job was cancelled
+        if: always()
+        run: ./testbed down "$STAMP"
       - name: Results on the run's page
         if: always()
         run: |
@@ -40,7 +45,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: testbed-${{ inputs.stamp }}
+          name: testbed-${{ inputs.stamp || 'kueue' }}
           path: |
             .state/tb-*/results/
             .state/tb-*/logs/

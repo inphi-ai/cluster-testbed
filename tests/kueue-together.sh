@@ -2,7 +2,7 @@
 # Kueue's topology: a job that must stay in one NVLink domain does, and one that is too big for any domain waits, though
 # the cluster as a whole has room for it.
 . "$(dirname "$0")/lib.sh"
-kubectl get crd topologies.kueue.x-k8s.io >/dev/null 2>&1 || skip "no Kueue with topologies"
+need_crd topologies.kueue.x-k8s.io "Kueue with topologies"
 each="$(kubectl get node "$(gpu_nodes | head -1)" -o jsonpath='{.status.allocatable.nvidia\.com/gpu}')"
 size="$(for n in $(gpu_nodes); do domain_of "$n"; echo; done | sort | uniq -c | sort -rn | awk 'NR==1{print $1}')"
 [ "$size" -ge 2 ] && [ "$(gpu_nodes | wc -l)" -gt "$size" ] || skip "it takes two domains, one of them with two nodes"

@@ -1,14 +1,13 @@
 # What aicr installs for the stamp 'full'. Written by ./testbed lock; a run stops when it would install something else.
 aicr 1.5.0
-001-nodewright-operator v0.22.0 oci://ghcr.io/nvidia/nodewright/charts/nodewright
-002-prometheus-operator-crds 31.0.1 https://prometheus-community.github.io/helm-charts prometheus-operator-crds
-003-cert-manager v1.20.5 https://charts.jetstack.io cert-manager
-004-kube-prometheus-stack 88.6.5 https://prometheus-community.github.io/helm-charts kube-prometheus-stack
-005-k8s-ephemeral-storage-metrics 1.21.3 https://jmcgrath207.github.io/k8s-ephemeral-storage-metrics/chart k8s-ephemeral-storage-metrics
-006-nfd 0.20.1 https://kubernetes-sigs.github.io/node-feature-discovery/charts node-feature-discovery
-007-kai-scheduler v0.18.8 oci://ghcr.io/kai-scheduler/kai-scheduler/kai-scheduler
-008-nktp 0.2.0 https://helm.ngc.nvidia.com/nvidia nktp
-009-topograph 1.2.0 https://helm.ngc.nvidia.com/nvidia/topograph topograph
-010-kueue 0.19.14 oci://registry.k8s.io/kueue/charts/kueue
-011-kueue-post (made by aicr)
-bundle sha256:435c4d355a6ceea71da87fbcfa7226bec66ef490bed4b5b657135120363252bc
+cert-manager v1.20.5 https://charts.jetstack.io sha256:1cd093ea8b06
+k8s-ephemeral-storage-metrics 1.21.3 https://jmcgrath207.github.io/k8s-ephemeral-storage-metrics/chart sha256:64f916134aeb
+kai-scheduler v0.18.8 oci://ghcr.io/kai-scheduler/kai-scheduler sha256:eb51f65b4a81
+kube-prometheus-stack 88.6.5 https://prometheus-community.github.io/helm-charts sha256:059635123b23
+kueue 0.19.14 oci://registry.k8s.io/kueue/charts sha256:d1a927219424
+node-feature-discovery 0.20.1 https://kubernetes-sigs.github.io/node-feature-discovery/charts sha256:c7e2a38ca3bf
+nktp 0.2.0 https://helm.ngc.nvidia.com/nvidia sha256:c86a00088dee
+nodewright v0.22.0 oci://ghcr.io/nvidia/nodewright/charts sha256:188787dfb31d
+prometheus-operator-crds 31.0.1 https://prometheus-community.github.io/helm-charts sha256:105a22a9f9ae
+topograph 1.2.0 https://helm.ngc.nvidia.com/nvidia/topograph sha256:d9c46baa276a
+bundle sha256:14019204abfcb41d12ca31273a37829560971db094e9475be505c4a0c76a7c6f

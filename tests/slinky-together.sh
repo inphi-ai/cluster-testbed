@@ -11,11 +11,17 @@ where() { jq -r --arg h "$1" '.items[] | select(.spec.hostname == $h) | .spec.no
 for s in $(slinky sinfo -h -N -o %N | sort -u); do [ -n "$(domain_of "$(where "$s")")" ] || fail "$s runs on $(where "$s"), which is in no domain"; done
 domains() { local s; for s in "$@"; do domain_of "$(where "$s")"; echo; done | sort -u; }
 all="$(slinky sinfo -h -N -o %N | sort -u)"
-# One node taken: the free ones are spread over both domains, and a careless choice would mix them.
-slinky srun -N1 -w "$(head -1 <<<"$all")" --exclusive sleep 40 >/dev/null 2>&1 & trap 'slinky scancel --me >/dev/null 2>&1 || true' EXIT
+# One node taken, chosen so that the first free ones by name are in different domains: a careless choice would mix them.
+busy=""
+for b in $all; do
+  # shellcheck disable=SC2046
+  [ "$(domains $(grep -vx "$b" <<<"$all" | head -"$DOMAIN_SIZE") | wc -l)" = 1 ] || { busy="$b"; break; }
+done
+[ -n "$busy" ] || skip "whichever node is taken, the next ones by name share a domain"
+slinky srun -N1 -w "$busy" --exclusive sleep 60 >/dev/null 2>&1 & trap 'slinky scancel --me >/dev/null 2>&1 || true' EXIT
 until_true 30 slinky_idle $((n - 1)) || fail "the first job does not run"
 got="$(slinky srun -N "$DOMAIN_SIZE" --exclusive hostname | sort -u | xargs)"
 # shellcheck disable=SC2086
 [ "$(domains $got | wc -l)" = 1 ] || fail "'$got' are in $(domains $got | xargs)"
 # shellcheck disable=SC2086
-echo "with $(head -1 <<<"$all") taken, $DOMAIN_SIZE nodes in one domain: $got ($(domains $got))"
+echo "with $busy taken, $DOMAIN_SIZE nodes in one domain: $got ($(domains $got))"

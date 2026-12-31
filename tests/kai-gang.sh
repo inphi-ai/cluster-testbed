@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The KAI scheduler places a group of pods whole or not at all.
 . "$(dirname "$0")/lib.sh"
-kubectl get crd podgroups.scheduling.run.ai >/dev/null 2>&1 || skip "no KAI scheduler"
+need_crd podgroups.scheduling.run.ai "the KAI scheduler"
 n="$(gpu_nodes | wc -l)"; each="$(kubectl get node "$(gpu_nodes | head -1)" -o jsonpath='{.status.allocatable.nvidia\.com/gpu}')"
 k8s_test kai-gang
 kubectl apply -f - <<Q

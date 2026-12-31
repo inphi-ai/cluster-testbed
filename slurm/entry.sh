@@ -8,7 +8,7 @@ install -m 0644 /testbed/{slurm,gres,cgroup,topology}.conf /etc/slurm/
 su -s /bin/sh munge -c /usr/sbin/munged
 case "$1" in
   ctl)
-    chown user /testbed/work
+    chown user:user /home/user
     install -d -o slurm -g slurm /var/spool/slurmctld /var/log/slurm
     exec /usr/sbin/slurmctld -D ;;
   node)

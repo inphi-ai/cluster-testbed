@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # A job in the urgent partition takes the place of one in the ordinary partition, which goes back to the queue.
 . "$(dirname "$0")/lib.sh"
-[ "$SLURM" = containers ] || skip "no Slurm in containers"
-in_slurm scontrol show partition urgent >/dev/null 2>&1 || skip "this stamp's Slurm has no partition 'urgent'"
 slurm_test
+in_slurm sinfo -h -o %R | grep -qx urgent || skip "this stamp's Slurm has no partition 'urgent'"
 low="$(submit -N "$SL_NODES" --exclusive --requeue --wrap 'sleep 600')"
 until_true 30 is_state "$low" RUNNING || fail "the ordinary job is $(job_state "$low")"
 high="$(submit -p urgent -N1 --exclusive --wrap 'sleep 5')"
