@@ -1,10 +1,11 @@
 # What was tried, and on what
 
-All of it on 2026-12-31, on one arm64 machine with 20 cores (Ubuntu 24.04, Docker 29).
+On 2026-12-31, on one arm64 machine with 20 cores (Ubuntu 24.04, Docker 29), and where it says so on a GitHub machine.
 
 | What | Result |
 | --- | --- |
 | `run kueue` | pass in 3 minutes |
+| `run kueue` with the GitHub workflow, on the standard x86-64 machine (`ubuntu-24.04`, 8 GB) | pass, 4 minutes for the whole job |
 | `run slinky` | pass in 5 minutes; also after an upgrade in place that replaced all of Slurm's nodes |
 | `run slurm` | pass in 1 minute |
 | `run full` | pass in 7 minutes |
@@ -17,8 +18,8 @@ All of it on 2026-12-31, on one arm64 machine with 20 cores (Ubuntu 24.04, Docke
 
 ## Not tried yet
 
-- **A cluster on x86-64.** The downloads for it are pinned, the images exist for it, and aicr makes the same bundle, but no cluster was started.
-- **The GitHub workflow.** It was checked with actionlint, not started.
+- **The other stamps on x86-64.** Only `kueue` was run there. aicr makes the same bundles for all of them.
+- **Cancelling the GitHub workflow.** Stopping a run was tried by hand.
 - **Real machines, and a real Slurm cluster.**
 - **Real GPUs** (`GPUS=real`, aicr's GPU operator and DRA driver).
 

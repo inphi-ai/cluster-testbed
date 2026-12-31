@@ -19,7 +19,8 @@ With `machines`, the logs hold node names, addresses and the output of your pods
 | `slinky` | 5 min | 4 GB | 12 GB |
 | `full` | 8 min | 6.5 GB | 13 GB |
 
-Measured on one arm64 machine with 20 cores and a fast connection; a small CI machine takes longer. The machine needs Docker with privileged containers. Two jobs on one machine
+Measured on one arm64 machine with 20 cores and a fast connection. On GitHub's standard machine `kueue` takes 4 minutes and leaves 11 GB of disk free; `slinky` and
+`full` have not been tried there and may need a larger one, or room made first. The machine needs Docker with privileged containers. Two jobs on one machine
 need different names: `TESTBED_ID=$CI_JOB_ID ./testbed run kueue`, and the same for `down`. The workflow below sets none, so give each machine one runner only.
 
 ## GitHub Actions

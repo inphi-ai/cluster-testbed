@@ -69,4 +69,4 @@ loaded stay loaded until the next reboot.
 ## Origin and license
 
 The simulated GPUs follow the way aicr tests itself in kind (`tests/uat/kind` in its repository). The k3s and Slurm parts come from our own cluster bootstrap scripts.
-Apache License 2.0, see [LICENSE](LICENSE).
+Copyright 2026 Infra Intelligence AI Labs, Inc. Apache License 2.0, see [LICENSE](LICENSE).
