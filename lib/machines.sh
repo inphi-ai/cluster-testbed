@@ -124,7 +124,7 @@ lease_up() {
   if [ -s "$STATE/lease" ]; then say "job $(cat "$STATE/lease") was started before; using it"
   else
     # shellcheck disable=SC2086
-    job="$(sbatch --parsable --job-name="$CLUSTER" --comment="testbed:$STATE" --nodes="$LEASE_NODES" --ntasks-per-node=1 --exclusive --no-requeue \
+    job="$(sbatch --parsable --job-name="$CLUSTER" --comment="testbed:$(hostname):$STATE" --nodes="$LEASE_NODES" --ntasks-per-node=1 --exclusive --no-requeue \
       --time="$LEASE_TIME" --signal=TERM@120 --chdir=/tmp --output=/tmp/%x-%j.log $LEASE_ARGS \
       --export="PATH=$PATH,TB_CLUSTER=$CLUSTER,TB_DIR=$MACHINE_DIR,TB_DATA=$MACHINE_DATA" "$ROOT/machines/lease.sbatch")" || die "sbatch refused the job"
     echo "${job%%;*}" >"$STATE/lease"
@@ -157,7 +157,7 @@ lease_down() {
     # The folder may have lost its notes. Its jobs carry its name; those of another folder are not touched.
     all="$(squeue -h --user "$(id -un)" --name "$CLUSTER" -o '%A %k')" || { say "Slurm does not answer; look for a job called $CLUSTER: squeue --me"; return 1; }
     while read -r job what; do
-      [ "$what" != "testbed:$STATE" ] || { echo "$job" >"$STATE/lease"; lease_down || return 1; }
+      [ "$what" != "testbed:$(hostname):$STATE" ] || { echo "$job" >"$STATE/lease"; lease_down || return 1; }
     done <<<"$all"
     return 0
   fi

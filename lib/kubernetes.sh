@@ -54,7 +54,8 @@ kind_there() { # 0 yes, 1 no; anything else ends the command, because "no" would
 kind_up() {
   if kind_there; then
     say "$CLUSTER is there already; using it"
-    [ -s "$KUBECONFIG" ] || quietly kind export kubeconfig --name "$CLUSTER" --kubeconfig "$KUBECONFIG"
+    # A start that was broken off leaves fewer nodes than the stamp says, and tests on them would show something else.
+    [ -s "$KUBECONFIG" ] && [ "$(kubectl get nodes --no-headers 2>/dev/null | wc -l)" = $((WORKERS + 1)) ] || die "$CLUSTER is only half made: ./testbed down $STAMP first"
   else
     # Each cluster takes about 200 of these from the kernel, and root's programs share one limit. When they are used up,
     # pods fail with "too many open files", those of another cluster on this machine too.

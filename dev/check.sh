@@ -62,11 +62,12 @@ grep -E '^[A-Z_]*IMAGE=' versions.env | grep -v '@sha256:' && no "an image witho
   # Nobody else's: a cluster of the same name from another folder is neither used nor taken away.
   (
     kind() { [ "$1 $2" != "get clusters" ] || echo tb-x; echo "$*" >>"$tmp/called"; }; docker() { [ "$1" != ps ] || echo c1; echo "$*" >>"$tmp/called"; }
-    squeue() { printf '%s\n' "11 testbed:/somewhere/else" "12 testbed:$STATE" "13 testbed:$STATE"; }; scancel() { echo "scancel $1" >>"$tmp/called"; }
+    squeue() { printf '%s\n' "11 testbed:$(hostname):/somewhere/else" "10 testbed:other-machine:$STATE" "12 testbed:$(hostname):$STATE" "13 testbed:$(hostname):$STATE"; }; scancel() { echo "scancel $1" >>"$tmp/called"; }
     eval "$(sed -n '/^nobody_elses() {/,/^}/p' testbed)"; rm -f "$STATE/lease" "$tmp/called"
     is "another folder's kind cluster stops up" "$( (KUBERNETES=kind SLURM=none; nobody_elses) >/dev/null 2>&1 && echo up || echo stop)" stop
     is "another folder's Slurm stops up" "$( (KUBERNETES=none SLURM=containers; nobody_elses) >/dev/null 2>&1 && echo up || echo stop)" stop
     is "and nothing was removed" "$(grep -cE 'delete|rm' "$tmp/called")" 0
+    is "a half-made cluster is not used" "$( (WORKERS=4 KUBECONFIG="$tmp/none"; kind_up) >/dev/null 2>&1 && echo used || echo stop)" stop
     lease_state() { echo gone; }; lease_down 2>/dev/null
     is "a folder without notes finds its own jobs only" "$(grep scancel "$tmp/called" | xargs)" "scancel 12 scancel 13"
     exit "$bad"

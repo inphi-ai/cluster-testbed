@@ -55,7 +55,7 @@ cp stamps/machines/local.env.example stamps/machines/local.env    # name the mac
 ```
 
 The machines need systemd, ssh with a key, and sudo without a password. A machine that already has a Kubernetes, or a container network of another kind, is refused.
-On the way out everything is removed again, the kernel settings that k3s changed go back, and a machine on which something stays is reported. Kernel modules that were
+On the way out everything is removed again, the kernel settings that k3s changed go back, and a machine on which something stays, or that cannot be reached, is named. Kernel modules that were
 loaded stay loaded until the next reboot.
 
 ## What a green run does not tell you
