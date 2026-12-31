@@ -1,7 +1,8 @@
 # In CI
 
 A CI job is one line, `./testbed run STAMP`. It ends with 0 if everything passed, and takes the cluster away in either case. If the job is cancelled it does
-that too, but a CI that kills it within seconds can be faster: on a machine that stays, run `./testbed down STAMP` in a step that always runs.
+that too, if the CI's signal reaches it: write `exec ./testbed run STAMP`, because a shell in between does not pass it on. A CI that kills the job within seconds can
+still be faster. So on a machine that stays, run `./testbed down STAMP` in a step that always runs.
 
 | Afterwards | Where |
 | --- | --- |
@@ -18,7 +19,8 @@ With `machines`, the logs hold node names, addresses and the output of your pods
 | `slinky` | 5 min | 4 GB | 12 GB |
 | `full` | 8 min | 6.5 GB | 13 GB |
 
-Measured on one arm64 machine with 20 cores and a fast connection; a small CI machine takes longer. The machine needs Docker with privileged containers. Two jobs on one machine need different names: `TESTBED_ID=$CI_JOB_ID ./testbed run kueue`.
+Measured on one arm64 machine with 20 cores and a fast connection; a small CI machine takes longer. The machine needs Docker with privileged containers. Two jobs on one machine
+need different names: `TESTBED_ID=$CI_JOB_ID ./testbed run kueue`, and the same for `down`. The workflow below sets none, so give each machine one runner only.
 
 ## GitHub Actions
 

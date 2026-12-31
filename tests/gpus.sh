@@ -9,16 +9,16 @@ for n in $nodes; do
   [ "${got:-0}" -gt 0 ] || fail "$n offers no GPU"
 done
 k8s_test gpus
-gpu_job fits 1 "$each" 120; gpu_job toobig 1 $((each + 1)) 60; gpu_job two 1 2 120
-until_true 120 n_running fits 1 || fail "a pod with $each GPUs does not run: $(kubectl get events -n "$NS" | tail -3)"
-until_true 120 n_running two 1 || fail "a pod with 2 GPUs does not run"
-if [ "$GPUS" = mock ]; then # there a device plugin hands out IDs
-  for j in "fits $each" "two 2"; do
-    read -r job want <<<"$j"
-    ids="$(kubectl exec -n "$NS" "job/$job" -- printenv NVIDIA_VISIBLE_DEVICES)"
+gpu_job toobig 1 $((each + 1)) 60
+for want in $(printf '%s\n' 1 "$each" | sort -u); do # one after the other: there may be one node only
+  gpu_job "gets-$want" 1 "$want" 600
+  until_true 120 n_running "gets-$want" 1 || fail "a pod with $want GPUs does not run: $(kubectl get events -n "$NS" | tail -3)"
+  if [ "$GPUS" = mock ]; then # there a device plugin hands out IDs
+    ids="$(kubectl exec -n "$NS" "job/gets-$want" -- printenv NVIDIA_VISIBLE_DEVICES)"
     [ "$(tr , '\n' <<<"$ids" | sort -u | wc -l)" = "$want" ] || fail "a pod that asks for $want GPUs was given '$ids'"
-  done
-fi
+  fi
+  kubectl delete job "gets-$want" -n "$NS" --cascade=foreground >/dev/null
+done
 not_placed() { [ "$(placed toobig)" = 0 ]; }
 stays_true 5 not_placed || fail "a pod with $((each + 1)) GPUs was placed, and no node has that many"
-echo "$(wc -w <<<"$nodes") nodes with $each GPUs; a pod gets the 2 or $each it asks for, and $((each + 1)) are not to be had"
+echo "$(wc -w <<<"$nodes") nodes with $each GPUs; a pod gets the 1 or $each it asks for, and $((each + 1)) are not to be had"

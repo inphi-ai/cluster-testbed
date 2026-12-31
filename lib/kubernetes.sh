@@ -53,9 +53,8 @@ kind_there() { # 0 yes, 1 no; anything else ends the command, because "no" would
 
 kind_up() {
   if kind_there; then
-    # Whose is it? A run from another folder may be using it, and what an old one left is no place for a test.
-    [ -s "$KUBECONFIG" ] || die "there is a cluster $CLUSTER that this folder knows nothing of. ./testbed down $STAMP takes it away; TESTBED_ID=x makes another one beside it"
     say "$CLUSTER is there already; using it"
+    [ -s "$KUBECONFIG" ] || quietly kind export kubeconfig --name "$CLUSTER" --kubeconfig "$KUBECONFIG"
   else
     # Each cluster takes about 200 of these from the kernel, and root's programs share one limit. When they are used up,
     # pods fail with "too many open files", those of another cluster on this machine too.

@@ -5,9 +5,9 @@
 # aicr_render: recipe.yaml and bundle/ in the state folder. Needs no cluster. The charts are packed into the bundle, so
 # that the lock covers what is in them and not only their version. The same input gives the same bytes, on every machine.
 aicr_render() {
-  [ -r "$STAMP_DIR/aicr.yaml" ] || { say "$STAMP has no aicr.yaml: no tools from aicr"; return 0; }
   mkdir -p "$STATE"
   rm -rf "$STATE/bundle" "$STATE/recipe.yaml" "$STATE/aicr.lock"
+  [ -r "$STAMP_DIR/aicr.yaml" ] || { say "$STAMP has no aicr.yaml: no tools from aicr"; return 0; }
   # From the stamp's folder, so that a file named in aicr.yaml is found beside it.
   (cd "$STAMP_DIR" && aicr recipe --config aicr.yaml --output "$STATE/recipe.yaml") >"$STATE/aicr.log" 2>&1 ||
     { cat "$STATE/aicr.log" >&2; die "aicr made no recipe for $STAMP (above)"; }

@@ -40,11 +40,22 @@ cmd_list() {
 
 cmd_up() {
   step "$CLUSTER: cluster"
+  # Before the first note is taken: with the note `up`, `down` and a run that ends take the cluster away.
+  [ -e "$STATE/up" ] || nobody_elses
   settings >"$STATE/settings"
   touch "$STATE/up" # before the first thing is made, so that a half-made cluster can be taken away
   kubernetes_up
   gpus_up
   slurm_up
+}
+
+# A cluster of this name that this folder has no notes of: another folder may be using it, and what an old run left is no
+# place for a test. (On machines, check.sh asks each one.)
+nobody_elses() {
+  local what=""
+  [ "$KUBERNETES" != kind ] || ! kind_there || what="Kubernetes cluster in kind"
+  [ "$SLURM" != containers ] || [ -z "$(docker ps -aq --filter "label=testbed=$CLUSTER")" ] || what="${what:+$what and a }Slurm in containers"
+  [ -z "$what" ] || die "there is a $what called $CLUSTER that this folder did not make. Nothing was changed. ./testbed down $STAMP takes it away; TESTBED_ID=x makes another one beside it"
 }
 
 cmd_install() {
@@ -68,7 +79,7 @@ cmd_run() {
   local keep="" rc=0 t0=$SECONDS stage
   [ "${1:-}" != --keep ] || keep=1
   [ ! -e "$STATE/up" ] || die "$CLUSTER is up already; ./testbed down $STAMP first, or work with up/install/test"
-  rm -rf "$STATE/results" "$STATE/logs" "$STATE/log" # nobody shall take an old result for a new one
+  rm -rf "$STATE/results" "$STATE/logs" "$STATE/log" "$STATE/deploy.log" # nobody shall take an old result for a new one
   child="" stopped=""
   # shellcheck disable=SC2064
   trap "run_end '$keep'" EXIT
@@ -93,9 +104,9 @@ run_stop() {
   stopped=1
   say "stopped"
   if [ -n "$child" ]; then
-    pkill -TERM -s "$child" || true
+    pkill -TERM -s "$child" 2>/dev/null || true # (what runs through sudo is not ours to stop; it ends by itself)
     for i in $(seq 30); do pgrep -s "$child" >/dev/null || break; sleep 0.1; done
-    pkill -KILL -s "$child" || true
+    pkill -KILL -s "$child" 2>/dev/null || true
   fi
   exit "$1"
 }

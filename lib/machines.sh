@@ -38,7 +38,10 @@ machines_up() {
   first="${all[0]}"; url="https://github.com/k3s-io/k3s"
   printf '%s\n' "${all[@]}" | sort | uniq -d | grep . >&2 && die "$STAMP: a machine is named twice"
   say "checking ${#all[@]} machines"
-  side_by_side m_check "${all[@]}" || die "nothing was installed; see above"
+  side_by_side m_check "${all[@]}" || {
+    [ "$LEASE" = slurm ] || rm -f "$STATE/up" "$STATE/settings" # nothing was made, and the list can be corrected
+    die "nothing was installed; see above"
+  }
   # Only now is anything put there, and from here on `down` has something to look at.
   printf '%s\n' "${all[@]}" >"$STATE/machines"
   for a in $(cat "$STATE"/arch.* | sort -u); do
@@ -59,7 +62,9 @@ machines_up() {
   [ "$rc" = 0 ] || die "not all machines joined; ./testbed down $STAMP takes back what there is"
   retry 60 2 m_all_joined || die "not all machines are in the cluster"
   # The job may have ended meanwhile, and its nodes had nothing to clean up yet when they were asked to.
-  [ "$LEASE" != slurm ] || [ "$(lease_state)" = RUNNING ] || die "the Slurm job that held these nodes is over: ./testbed down $STAMP, now, they are somebody else's"
+  local held=RUNNING i
+  if [ "$LEASE" = slurm ]; then for i in 1 2 3 4 5; do held="$(lease_state)"; [ "$held" = unknown ] || break; sleep 2; done; fi
+  [ "$held" = RUNNING ] || [ "$held" = unknown ] || die "the Slurm job that held these nodes is over: ./testbed down $STAMP, now, they are somebody else's"
 }
 
 m_all_joined() { [ "$(kubectl get nodes --no-headers | grep -c .)" = "$(wc -l <"$STATE/machines")" ]; }
@@ -92,11 +97,13 @@ m_remove() {
   local out rc=0
   out="$(on_machine "$1" remove.sh CLUSTER="$CLUSTER" DIR="$MACHINE_DIR" DATA="$MACHINE_DATA")" || rc=$?
   printf '%s\n' "$out"
+  if [ "$rc" = 255 ] && [ -n "${lease_over:-}" ]; then echo "cannot log in any more. The job is over, and a node cleans itself when its job ends; ask its owner if in doubt"; return 0; fi
   [ "$rc" = 0 ] && [[ "${out##*$'\n'}" =~ ^(clean|nothing\ of) ]] # it came to its end, and says so
 }
 
 machines_down() {
-  local rc=0
+  local rc=0 lease_over="" # many sites let you log in to a node only while you have a job there
+  [ "$LEASE" != slurm ] || [ ! -s "$STATE/lease" ] || [ "$(lease_state)" != gone ] || lease_over=1
   if [ -r "$STATE/machines" ]; then
     # shellcheck disable=SC2046
     if side_by_side m_remove $(tac "$STATE/machines"); then rm -f "$STATE/machines" "$STATE"/arch.* "$STATE"/ip.* "$STATE/token"
@@ -117,7 +124,7 @@ lease_up() {
   if [ -s "$STATE/lease" ]; then say "job $(cat "$STATE/lease") was started before; using it"
   else
     # shellcheck disable=SC2086
-    job="$(sbatch --parsable --job-name="$CLUSTER" --nodes="$LEASE_NODES" --ntasks-per-node=1 --exclusive --no-requeue \
+    job="$(sbatch --parsable --job-name="$CLUSTER" --comment="testbed:$STATE" --nodes="$LEASE_NODES" --ntasks-per-node=1 --exclusive --no-requeue \
       --time="$LEASE_TIME" --signal=TERM@120 --chdir=/tmp --output=/tmp/%x-%j.log $LEASE_ARGS \
       --export="PATH=$PATH,TB_CLUSTER=$CLUSTER,TB_DIR=$MACHINE_DIR,TB_DATA=$MACHINE_DATA" "$ROOT/machines/lease.sbatch")" || die "sbatch refused the job"
     echo "${job%%;*}" >"$STATE/lease"
@@ -145,12 +152,14 @@ lease_state() {
 }
 
 lease_down() {
-  local job i
+  local all job what i
   if [ ! -s "$STATE/lease" ]; then
-    # The folder may have lost its notes; the job carries the cluster's name.
-    job="$(squeue -h --user "$(id -un)" --name "$CLUSTER" -o %A | head -1)" || { say "Slurm does not answer; look for a job called $CLUSTER: squeue --me"; return 1; }
-    [ -n "$job" ] || return 0
-    echo "$job" >"$STATE/lease"
+    # The folder may have lost its notes. Its jobs carry its name; those of another folder are not touched.
+    all="$(squeue -h --user "$(id -un)" --name "$CLUSTER" -o '%A %k')" || { say "Slurm does not answer; look for a job called $CLUSTER: squeue --me"; return 1; }
+    while read -r job what; do
+      [ "$what" != "testbed:$STATE" ] || { echo "$job" >"$STATE/lease"; lease_down || return 1; }
+    done <<<"$all"
+    return 0
   fi
   job="$(cat "$STATE/lease")"
   scancel "$job" 2>/dev/null || true

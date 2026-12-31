@@ -7,7 +7,7 @@ exec 9>/run/testbed-machine; flock 9 # remove.sh waits for this
 [ "$(cat "$DIR/cluster" 2>/dev/null)" = "$CLUSTER" ] || { echo "this machine is not marked as part of $CLUSTER"; exit 1; }
 # What the machine was like, for remove.sh.
 [ -e /run/containerd ] || touch "$DIR/no-containerd-before"
-[ -e "$DIR/sysctl-before" ] || sysctl -a 2>/dev/null | grep -E '^(vm\.(overcommit_memory|panic_on_oom)|kernel\.(panic|panic_on_oops|keys\.root_max(keys|bytes))|net\.ipv[46]\.(ip_forward|conf\.(all|default)\.(forwarding|route_localnet|rp_filter))|net\.bridge\..*|net\.netfilter\.nf_conntrack_(max|tcp_timeout_(established|close_wait))) = ' >"$DIR/sysctl-before" || true
+[ -e "$DIR/sysctl-before" ] || sysctl -a 2>/dev/null | grep -E '^(vm\.(overcommit_memory|panic_on_oom)|kernel\.(panic|panic_on_oops|keys\.root_max(keys|bytes))|net\.ipv[46]\.(ip_forward|conf\.[^ ]+\.(forwarding|accept_redirects|route_localnet|rp_filter))|net\.bridge\..*|net\.netfilter\.nf_conntrack_(max|tcp_timeout_(established|close_wait))) = ' >"$DIR/sysctl-before" || true
 install -d -m 0755 /etc/rancher/k3s; install -d -m 0711 "$DATA"
 umask 077
 { echo "data-dir: $DATA/k3s"

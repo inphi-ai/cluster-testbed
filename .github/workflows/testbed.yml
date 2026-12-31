@@ -32,7 +32,8 @@ jobs:
         run: sudo sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=524288
       - name: What a killed run may have left on a machine that stays (your own runner)
         run: ./testbed down "$STAMP"
-      - run: ./testbed run "$STAMP"
+      - name: Run (`exec`, so that a cancelled job reaches it and it can take its cluster away)
+        run: exec ./testbed run "$STAMP"
       - name: Take it away also if this job was cancelled
         if: always()
         run: ./testbed down "$STAMP"

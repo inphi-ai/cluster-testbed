@@ -25,13 +25,14 @@ rm -rf --one-file-system /etc/rancher /var/lib/rancher /var/lib/kubelet /var/lib
 if [ -e "$DIR/no-containerd-before" ] && ! systemctl is-active --quiet containerd && ! systemctl is-active --quiet docker; then rm -rf --one-file-system /run/containerd; fi
 rmdir "$DATA" /etc/cni 2>/dev/null # if empty
 # The kernel settings that k3s changed go back to what they were.
-if [ -s "$DIR/sysctl-before" ]; then
+for turn in 1 2; do # twice, because setting one (ip_forward) changes others
+  [ -s "$DIR/sysctl-before" ] || break
   while IFS= read -r line; do
     k="${line%% = *}"; v="${line#* = }"
     now="$(sysctl -n "$k" 2>/dev/null)" || continue # its kernel module is gone
-    [ "$now" = "$v" ] || sysctl -qw "$k=$v" 2>/dev/null || echo "could not set $k back to $v"
+    [ "$now" = "$v" ] || sysctl -qw "$k=$v" 2>/dev/null || [ "$turn" = 1 ] || echo "could not set $k back to $v"
   done <"$DIR/sysctl-before"
-fi
+done
 left=""
 for p in /etc/rancher /var/lib/kubelet /var/lib/cni /run/k3s "$DATA/k3s" /etc/systemd/system/k3s.service /etc/systemd/system/k3s-agent.service; do [ ! -e "$p" ] || left="$left $p"; done
 for i in cni0 flannel.1; do ! ip link show "$i" >/dev/null 2>&1 || left="$left interface:$i"; done
